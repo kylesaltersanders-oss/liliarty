@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lily and Arty</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141821);--ink:light-dark(#1d2433,#eef1f7);--mute:light-dark(#5b6478,#a3abbd);--sun:light-dark(#ffc83d,#e0a91f);--card:light-dark(#f5f6f9,#1e2330);--line:light-dark(#dfe2ea,#323a4c);--yes:light-dark(#2f9e6b,#3fbf85);--no:light-dark(#e5484d,#ff6b70);--may:light-dark(#d98a00,#f0a830);--coral:light-dark(#ff5a5f,#ff7a7e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--sun);color:#1d2433;padding:28px 0 22px}
+header h1{font-size:clamp(34px,6vw,52px)}
+header p{margin:8px 0 0;max-width:62ch;font-weight:600}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.tabs button{border:2px solid #1d2433;background:transparent;border-radius:999px;padding:9px 16px;min-height:44px;font-weight:800;cursor:pointer;color:#1d2433}
+.tabs button[aria-pressed=true]{background:#1d2433;color:var(--sun)}
+#sync{font-size:14px;font-weight:700;margin-top:12px;color:#1d2433}
+</style>
+<header>
+  <div class="wrap">
+    <h1>Lily and Arty</h1>
+    <p>Lily's work shifts are filled in. Kyle flags the days he needs a sitter, and Lily marks whether she can do it.</p>
+    <div class="tabs" id="tabs" role="group" aria-label="Choose week"></div>
+    <div id="sync">Connecting…</div>
+  </div>
+</header>
+
+<style>
+main{padding:22px 0 40px}
+.week-title{font-size:clamp(22px,3vw,30px);margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:14px}
+.day{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.day.today{border-color:var(--ink)}
+.day[data-s=yes]{background:light-dark(#e6f6ee,#173126);border-color:var(--yes)}
+.day[data-s=no]{background:light-dark(#fdeaea,#3a1c1f);border-color:var(--no)}
+.day[data-s=maybe]{background:light-dark(#fff3dc,#3a2c12);border-color:var(--may)}
+.dh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.dh h2{font-size:24px}
+.dh span{color:var(--mute);font-weight:700;font-size:14px}
+.shift{display:flex;flex-direction:column;gap:2px}
+.chip{align-self:flex-start;border-radius:999px;padding:4px 12px;font-weight:800;font-size:14px;background:var(--ink);color:var(--bg)}
+.chip.off{background:var(--yes);color:#fff}
+.free{font-size:14px;color:var(--mute);font-weight:600}
+.lab{font-size:13px;font-weight:800;color:var(--mute);margin-bottom:4px}
+.need{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tog{border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:8px 12px;min-height:44px;font-weight:800;cursor:pointer}
+.tog[aria-pressed=true]{background:var(--coral);border-color:var(--coral);color:#fff}
+input[type=text]{width:100%;border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:9px 12px;font-size:16px;min-height:44px}
+.need input{flex:1 1 140px;width:auto}
+.ans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ans button{border:2px solid var(--line);background:var(--bg);border-radius:12px;min-height:44px;font-weight:800;cursor:pointer;padding:6px 4px}
+.ans button[data-v=yes][aria-pressed=true]{background:var(--yes);border-color:var(--yes);color:#fff}
+.ans button[data-v=no][aria-pressed=true]{background:var(--no);border-color:var(--no);color:#fff}
+.ans button[data-v=maybe][aria-pressed=true]{background:var(--may);border-color:var(--may);color:#fff}
+.note{font-size:13px;color:var(--mute);margin-top:22px}
+</style>
+<main>
+  <div class="wrap">
+    <h2 class="week-title" id="wt"></h2>
+    <div class="grid" id="grid"></div>
+    <p class="note">Shifts repeat each week, taken from Lily's roster. "Close" is treated as about 10pm, so free times are approximate.</p>
+  </div>
+</main>
+
+<script>
+{
+// Paste the Google Apps Script web app URL between the quotes (see README.md)
+const SCRIPT_URL="";
+const SHIFTS=[
+  {w:null,free:"Day off, free all day"},
+  {w:"5pm – close",free:"Free until about 4:30pm"},
+  {w:"12pm – 5pm",free:"Free mornings, and from about 5:30pm"},
+  {w:"12pm – close",free:"Free mornings until about 11:30am"},
+  {w:"12pm – close",free:"Free mornings until about 11:30am"},
+  {w:"12pm – close",free:"Free mornings until about 11:30am"},
+  {w:null,free:"Day off, free all day"}
+];
+const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const pad=n=>String(n).padStart(2,"0");
+const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const now=new Date();now.setHours(0,0,0,0);
+const todayIso=iso(now);
+const mon0=new Date(now);mon0.setDate(now.getDate()-((now.getDay()+6)%7));
+let week=0;
+const data={};
+const sync=document.getElementById("sync");
+const grid=document.getElementById("grid");
+const tabs=document.getElementById("tabs");
+const wt=document.getElementById("wt");
+const labels=["This week","Next week","In 2 weeks","In 3 weeks"];
+
+function weekDates(w){const out=[];for(let i=0;i<7;i++){const d=new Date(mon0);d.setDate(mon0.getDate()+w*7+i);out.push(d)}return out}
+function fmt(d){return d.getDate()+" "+MON[d.getMonth()]}
+
+function renderTabs(){
+  tabs.innerHTML=labels.map((l,i)=>`<button type="button" data-w="${i}" aria-pressed="${i===week}">${l}</button>`).join("");
+}
+function renderWeek(){
+  const ds=weekDates(week);
+  wt.textContent="Week of "+fmt(ds[0])+" to "+fmt(ds[6]);
+  grid.innerHTML=ds.map((d,i)=>{
+    const id=iso(d),s=SHIFTS[i];
+    return `<article class="day${id===todayIso?" today":""}" data-id="${id}">
+      <div class="dh"><h2>${DAYS[i]}</h2><span>${fmt(d)}${id===todayIso?" · today":""}</span></div>
+      <div class="shift"><span class="chip${s.w?"":" off"}">${s.w?"Lily works "+s.w:"Lily's day off"}</span><span class="free">${s.free}</span></div>
+      <div><div class="lab">Kyle</div><div class="need">
+        <button type="button" class="tog" data-act="need" aria-pressed="false">Need a sitter</button>
+        <input type="text" data-f="needTime" placeholder="Times, e.g. 4pm to 7pm" aria-label="Times Kyle needs a sitter on ${DAYS[i]}">
+      </div></div>
+      <div><div class="lab">Lily</div><div class="ans">
+        <button type="button" data-v="yes" aria-pressed="false">Can do</button>
+        <button type="button" data-v="maybe" aria-pressed="false">Maybe</button>
+        <button type="button" data-v="no" aria-pressed="false">Can't</button>
+      </div></div>
+      <input type="text" data-f="note" placeholder="Note, e.g. free from 6pm" aria-label="Note for ${DAYS[i]}">
+    </article>`}).join("");
+  grid.querySelectorAll(".day").forEach(patch);
+}
+function patch(card){
+  const r=data[card.dataset.id]||{};
+  card.dataset.s=r.lily||"";
+  const t=card.querySelector("[data-act=need]");t.setAttribute("aria-pressed",!!r.need);
+  card.querySelectorAll(".ans button").forEach(b=>b.setAttribute("aria-pressed",r.lily===b.dataset.v));
+  card.querySelectorAll("input[data-f]").forEach(inp=>{if(document.activeElement!==inp)inp.value=r[inp.dataset.f]||""});
+}
+function patchId(id){const c=grid.querySelector(`.day[data-id="${id}"]`);if(c)patch(c)}
+
+const timers={};
+async function save(id){
+  if(!SCRIPT_URL){sync.textContent="Not connected to the Google Sheet yet, so changes won't save.";return}
+  const r=Object.assign({need:false,needTime:"",lily:"",note:""},data[id],{date:id});
+  sync.textContent="Saving…";
+  try{
+    const res=await fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(r)});
+    const j=await res.json();
+    if(j.ok){delete timers[id];sync.textContent="Saved"}else throw 0;
+  }catch(e){sync.textContent="Couldn't save. Check your connection and try again."}
+}
+function setField(id,f,v,delay){
+  data[id]=Object.assign({},data[id],{[f]:v});
+  patchId(id);
+  clearTimeout(timers[id]);
+  if(delay)timers[id]=setTimeout(()=>save(id),delay);else save(id);
+}
+
+tabs.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;week=+b.dataset.w;renderTabs();renderWeek()});
+grid.addEventListener("click",e=>{
+  const card=e.target.closest(".day");if(!card)return;const id=card.dataset.id;
+  const t=e.target.closest("[data-act=need]");
+  if(t){setField(id,"need",!(data[id]||{}).need);return}
+  const a=e.target.closest(".ans button");
+  if(a){const cur=(data[id]||{}).lily;setField(id,"lily",cur===a.dataset.v?"":a.dataset.v)}
+});
+grid.addEventListener("input",e=>{
+  const inp=e.target.closest("input[data-f]");if(!inp)return;
+  const id=inp.closest(".day").dataset.id;
+  data[id]=Object.assign({},data[id],{[inp.dataset.f]:inp.value});
+  clearTimeout(timers[id]);timers[id]=setTimeout(()=>save(id),900);
+});
+
+renderTabs();renderWeek();
+
+let first=true;
+async function load(){
+  if(!SCRIPT_URL){sync.textContent="Not connected to the Google Sheet yet, so changes won't save.";return}
+  try{
+    const res=await fetch(SCRIPT_URL+"?t="+Date.now());
+    const all=await res.json();
+    for(const id in all){
+      if(timers[id])continue;
+      data[id]=all[id];patchId(id);
+    }
+    if(first||sync.textContent.startsWith("Couldn't load")){sync.textContent="Up to date. Changes save automatically.";first=false}
+  }catch(e){sync.textContent="Couldn't load saved answers. Retrying…"}
+}
+load();
+setInterval(()=>{if(!document.hidden)load()},20000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+}
+</script>
+</body>
+</html>
