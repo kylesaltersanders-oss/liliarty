@@ -60,7 +60,7 @@ main{padding:22px 0 40px}
 .book{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .book label{display:flex;flex-direction:column;font-size:13px;font-weight:800;color:var(--mute);gap:4px}
 select,input[type=text]{width:100%;border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:9px 10px;font-size:16px;min-height:44px}
-.uber{grid-column:1/-1;border:2px solid var(--line);background:var(--bg);border-radius:12px;min-height:44px;font-weight:800;cursor:pointer;padding:8px 12px;text-align:start}
+.uber{border:2px solid var(--line);background:var(--bg);border-radius:12px;min-height:44px;font-weight:800;cursor:pointer;padding:8px 12px;text-align:center;line-height:1.25}
 .uber[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .uber[hidden]{display:none}
 .clear{grid-column:1/-1;justify-self:start;border:0;background:none;color:var(--mute);font-weight:700;text-decoration:underline;cursor:pointer;padding:4px 0;min-height:32px}
@@ -80,7 +80,7 @@ select,input[type=text]{width:100%;border:2px solid var(--line);background:var(-
     <h2 class="week-title" id="wt"></h2>
     <div class="total"><span>Owed to Lily this week</span><b id="tot">$0</b><span id="tothrs">0 hours at $45/hr</span></div>
     <div class="grid" id="grid"></div>
-    <p class="note">Bookable times leave an hour for Lily to travel either side of her shifts, starting from 6am. On days off and after a 5pm finish, bookings run until 10pm. The weekly total counts every booking Lily hasn't declined, at $45 an hour, plus $25 for each booking where Uber is covered.</p>
+    <p class="note">Bookable times leave an hour for Lily to travel either side of her shifts, starting from 6am. On days off and after a 5pm finish, bookings run until 10pm. The weekly total counts every booking Lily hasn't declined, at $45 an hour, plus $25 for each Uber covered (to your place, home, or both).</p>
   </div>
 </main>
 
@@ -112,7 +112,8 @@ const winText=win=>win.map(([a,b])=>nice(a)+" to "+nice(b)).join(", or ");
 const money=n=>"$"+n.toLocaleString("en-AU",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
 const hfmt=h=>(Math.round(h*100)/100)+(h===1?" hour":" hours");
 function hrs(r){if(!r||!r.from||!r.to)return 0;const d=toMin(r.to)-toMin(r.from);return d>0?d/60:0}
-const owedOf=r=>hrs(r)*RATE+(r&&r.from&&r.to&&r.uber?UBER:0);
+const ubers=r=>r&&r.from&&r.to?(r.uberTo?1:0)+(r.uberHome?1:0):0;
+const owedOf=r=>hrs(r)*RATE+ubers(r)*UBER;
 const counts=r=>r&&r.from&&r.to&&r.lily!=="no";
 
 const now=new Date();now.setHours(0,0,0,0);
@@ -157,7 +158,8 @@ function renderWeek(){
       <div><div class="lab">Kyle books</div><div class="book">
         <label>From<select data-f="from" aria-label="Booking start on ${DAYS[i]}"></select></label>
         <label>To<select data-f="to" aria-label="Booking finish on ${DAYS[i]}"></select></label>
-        <button type="button" class="uber" data-act="uber" aria-pressed="false" hidden>Cover Uber there and home (+$25)</button>
+        <button type="button" class="uber" data-act="uberTo" aria-pressed="false" hidden>Uber to my place (+$25)</button>
+        <button type="button" class="uber" data-act="uberHome" aria-pressed="false" hidden>Uber home (+$25)</button>
         <button type="button" class="clear" data-act="clear" hidden>Cancel booking</button>
       </div></div>
       <div class="owed" hidden><span class="oh"></span><b class="ov"></b></div>
@@ -181,8 +183,9 @@ function patch(card){
   card.dataset.s=!booked?"":r.lily==="yes"?"yes":r.lily==="no"?"no":"pending";
   const h=hrs(r);
   card.querySelector(".owed").hidden=!booked;
-  const ub=card.querySelector(".uber");ub.hidden=!booked;ub.setAttribute("aria-pressed",!!r.uber);
-  card.querySelector(".oh").textContent=hfmt(h)+" × $"+RATE+(r.uber?" + Uber $"+UBER:"");
+  card.querySelectorAll(".uber").forEach(b=>{b.hidden=!booked;b.setAttribute("aria-pressed",!!r[b.dataset.act])});
+  const nu=ubers(r);
+  card.querySelector(".oh").textContent=hfmt(h)+" × $"+RATE+(nu?" + "+nu+" Uber"+(nu>1?"s":"")+" × $"+UBER:"");
   card.querySelector(".ov").textContent=money(owedOf(r));
   card.querySelector(".lilyrow").hidden=!booked;
   card.querySelectorAll(".ans button").forEach(b=>b.setAttribute("aria-pressed",r.lily===b.dataset.v));
@@ -191,7 +194,7 @@ function patch(card){
 function patchId(id){const c=grid.querySelector(`.day[data-id="${id}"]`);if(c)patch(c);totals()}
 function totals(){
   let h=0,amt=0,ub=0;
-  for(const d of weekDates(week)){const r=data[iso(d)];if(counts(r)){h+=hrs(r);amt+=owedOf(r);if(r.uber)ub++}}
+  for(const d of weekDates(week)){const r=data[iso(d)];if(counts(r)){h+=hrs(r);amt+=owedOf(r);ub+=ubers(r)}}
   document.getElementById("tot").textContent=money(amt);
   document.getElementById("tothrs").textContent=hfmt(h)+" at $"+RATE+"/hr"+(ub?" + "+ub+" Uber"+(ub>1?"s":"")+" at $"+UBER:"");
 }
@@ -199,11 +202,12 @@ function totals(){
 const timers={};
 async function save(id){
   if(!SCRIPT_URL){sync.textContent="Not connected to the Google Sheet yet, so changes won't save.";return}
-  const r=Object.assign({lily:"",from:"",to:"",note:"",uber:false},data[id],{date:id});
+  const r=Object.assign({lily:"",from:"",to:"",note:"",uberTo:false,uberHome:false},data[id],{date:id});
   const h=hrs(r);
   r.need=!!(r.from&&r.to);
   r.needTime=r.need?nice(toMin(r.from))+" to "+nice(toMin(r.to)):"";
-  if(!r.need)r.uber=false;
+  if(!r.need){r.uberTo=false;r.uberHome=false}
+  delete r.uber;
   r.hours=h;r.owed=owedOf(r);
   timers[id]=true;
   sync.textContent="Saving…";
@@ -222,8 +226,9 @@ function setData(id,patchObj){
 tabs.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;week=+b.dataset.w;renderTabs();renderWeek()});
 grid.addEventListener("click",e=>{
   const card=e.target.closest(".day");if(!card)return;const id=card.dataset.id;
-  if(e.target.closest("[data-act=uber]")){setData(id,{uber:!(data[id]||{}).uber});patchId(id);save(id);return}
-  if(e.target.closest("[data-act=clear]")){setData(id,{from:"",to:"",lily:"",uber:false});patchId(id);save(id);return}
+  const u=e.target.closest(".uber");
+  if(u){const k=u.dataset.act;setData(id,{[k]:!(data[id]||{})[k]});patchId(id);save(id);return}
+  if(e.target.closest("[data-act=clear]")){setData(id,{from:"",to:"",lily:"",uberTo:false,uberHome:false});patchId(id);save(id);return}
   const a=e.target.closest(".ans button");
   if(a){const cur=(data[id]||{}).lily;setData(id,{lily:cur===a.dataset.v?"":a.dataset.v});patchId(id);save(id)}
 });
