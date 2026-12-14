@@ -2,7 +2,9 @@
 // Paste this into Extensions > Apps Script in the Google Sheet, then deploy as a web app.
 
 const SHEET_NAME = 'Bookings';
-const HEADERS = ['date', 'need', 'needTime', 'lily', 'from', 'to', 'hours', 'owed', 'note', 'updated'];
+const HEADERS = ['date', 'need', 'needTime', 'lily', 'from', 'to', 'hours', 'owed', 'note', 'updated', 'uber'];
+const RATE = 45;
+const UBER = 25;
 
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -14,6 +16,9 @@ function sheet_() {
     s.getRange('E:F').setNumberFormat('@');
     s.getRange('H:H').setNumberFormat('$#,##0.00');
     s.setFrozenRows(1);
+  }
+  if (s.getRange(1, HEADERS.length).getValue() !== HEADERS[HEADERS.length - 1]) {
+    s.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
   }
   return s;
 }
@@ -36,7 +41,8 @@ function doGet() {
       lily: r[3] || '',
       from: r[4] || '',
       to: r[5] || '',
-      note: r[8] || ''
+      note: r[8] || '',
+      uber: r[10] === 'TRUE' || r[10] === 'true'
     };
   }
   return json_(out);
@@ -51,6 +57,7 @@ function doPost(e) {
     const lily = ['yes', 'no', 'maybe', ''].indexOf(b.lily) >= 0 ? b.lily : '';
     const time = t => (/^\d{2}:\d{2}$/.test(t || '') ? t : '');
     const hours = Math.max(0, Math.min(24, Number(b.hours) || 0));
+    const uber = b.uber === true && hours > 0;
     const row = [
       b.date,
       b.need === true,
@@ -59,9 +66,10 @@ function doPost(e) {
       time(b.from),
       time(b.to),
       Math.round(hours * 100) / 100,
-      Math.round(hours * 45 * 100) / 100,
+      Math.round((hours * RATE + (uber ? UBER : 0)) * 100) / 100,
       String(b.note || '').slice(0, 500),
-      new Date()
+      new Date(),
+      uber
     ];
     const s = sheet_();
     const last = s.getLastRow();
