@@ -1,8 +1,8 @@
 // Google Apps Script backend for the Lily and Arty planner.
-// Paste this into Extensions > Apps Script in a new Google Sheet, then deploy as a web app.
+// Paste this into Extensions > Apps Script in the Google Sheet, then deploy as a web app.
 
-const SHEET_NAME = 'Days';
-const HEADERS = ['date', 'need', 'needTime', 'lily', 'note', 'updated'];
+const SHEET_NAME = 'Bookings';
+const HEADERS = ['date', 'need', 'needTime', 'lily', 'from', 'to', 'hours', 'owed', 'note', 'updated'];
 
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -11,6 +11,8 @@ function sheet_() {
     s = ss.insertSheet(SHEET_NAME);
     s.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
     s.getRange('A:A').setNumberFormat('@');
+    s.getRange('E:F').setNumberFormat('@');
+    s.getRange('H:H').setNumberFormat('$#,##0.00');
     s.setFrozenRows(1);
   }
   return s;
@@ -32,7 +34,9 @@ function doGet() {
       need: r[1] === 'TRUE' || r[1] === 'true',
       needTime: r[2] || '',
       lily: r[3] || '',
-      note: r[4] || ''
+      from: r[4] || '',
+      to: r[5] || '',
+      note: r[8] || ''
     };
   }
   return json_(out);
@@ -45,11 +49,17 @@ function doPost(e) {
     const b = JSON.parse(e.postData.contents);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date)) return json_({ ok: false, error: 'bad date' });
     const lily = ['yes', 'no', 'maybe', ''].indexOf(b.lily) >= 0 ? b.lily : '';
+    const time = t => (/^\d{2}:\d{2}$/.test(t || '') ? t : '');
+    const hours = Math.max(0, Math.min(24, Number(b.hours) || 0));
     const row = [
       b.date,
       b.need === true,
       String(b.needTime || '').slice(0, 200),
       lily,
+      time(b.from),
+      time(b.to),
+      Math.round(hours * 100) / 100,
+      Math.round(hours * 45 * 100) / 100,
       String(b.note || '').slice(0, 500),
       new Date()
     ];

@@ -66,12 +66,21 @@ input[type=text]{width:100%;border:2px solid var(--line);background:var(--bg);bo
 .ans button[data-v=no][aria-pressed=true]{background:var(--no);border-color:var(--no);color:#fff}
 .ans button[data-v=maybe][aria-pressed=true]{background:var(--may);border-color:var(--may);color:#fff}
 .note{font-size:13px;color:var(--mute);margin-top:22px}
+.book{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.book[hidden]{display:none}
+.book label{display:flex;flex-direction:column;font-size:13px;font-weight:800;color:var(--mute);gap:4px}
+input[type=time]{width:100%;border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:8px 10px;font-size:16px;min-height:44px}
+.owed{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;background:var(--bg);border-radius:12px;padding:10px 12px;font-weight:700}
+.owed b{font-family:Fredoka,Nunito,sans-serif;font-size:24px;color:var(--yes)}
+.total{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;background:var(--ink);color:var(--bg);border-radius:18px;padding:14px 18px;margin:0 0 16px}
+.total b{font-family:Fredoka,Nunito,sans-serif;font-size:clamp(28px,4vw,40px);line-height:1}
 </style>
 <main>
   <div class="wrap">
     <h2 class="week-title" id="wt"></h2>
+    <div class="total"><span>Owed to Lily this week</span><b id="tot">$0</b><span id="tothrs">0 hours at $45/hr</span></div>
     <div class="grid" id="grid"></div>
-    <p class="note">Shifts repeat each week, taken from Lily's roster. "Close" is treated as about 10pm, so free times are approximate.</p>
+    <p class="note">Shifts repeat each week, taken from Lily's roster. "Close" is treated as about 10pm, so free times are approximate. Pay is worked out at $45 an hour from the times Lily books on days marked Can do.</p>
   </div>
 </main>
 
@@ -88,6 +97,15 @@ const SHIFTS=[
   {w:"12pm – close",free:"Free mornings until about 11:30am"},
   {w:null,free:"Day off, free all day"}
 ];
+const RATE=45;
+function hrs(r){
+  if(!r||r.lily!=="yes"||!r.from||!r.to)return 0;
+  const m=t=>{const [h,mi]=t.split(":").map(Number);return h*60+mi};
+  let d=m(r.to)-m(r.from);if(d<=0)d+=1440;
+  return d/60;
+}
+const money=n=>"$"+(Math.round(n*100)/100).toLocaleString("en-AU",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+const hfmt=h=>(Math.round(h*100)/100)+(h===1?" hour":" hours");
 const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const pad=n=>String(n).padStart(2,"0");
@@ -127,9 +145,26 @@ function renderWeek(){
         <button type="button" data-v="maybe" aria-pressed="false">Maybe</button>
         <button type="button" data-v="no" aria-pressed="false">Can't</button>
       </div></div>
+      <div class="book" hidden>
+        <label>From<input type="time" step="900" data-f="from" aria-label="Lily starts on ${DAYS[i]}"></label>
+        <label>To<input type="time" step="900" data-f="to" aria-label="Lily finishes on ${DAYS[i]}"></label>
+        <div class="owed"><span class="oh">Add start and finish times</span><b class="ov">$0</b></div>
+      </div>
       <input type="text" data-f="note" placeholder="Note, e.g. free from 6pm" aria-label="Note for ${DAYS[i]}">
     </article>`}).join("");
   grid.querySelectorAll(".day").forEach(patch);
+  totals();
+}
+function owed(card){
+  const r=data[card.dataset.id]||{};
+  const h=hrs(r);
+  card.querySelector(".oh").textContent=h?hfmt(h)+" × $"+RATE:"Add start and finish times";
+  card.querySelector(".ov").textContent=money(h*RATE);
+}
+function totals(){
+  const h=weekDates(week).reduce((s,d)=>s+hrs(data[iso(d)]),0);
+  document.getElementById("tot").textContent=money(h*RATE);
+  document.getElementById("tothrs").textContent=hfmt(h)+" at $"+RATE+"/hr";
 }
 function patch(card){
   const r=data[card.dataset.id]||{};
@@ -137,25 +172,30 @@ function patch(card){
   const t=card.querySelector("[data-act=need]");t.setAttribute("aria-pressed",!!r.need);
   card.querySelectorAll(".ans button").forEach(b=>b.setAttribute("aria-pressed",r.lily===b.dataset.v));
   card.querySelectorAll("input[data-f]").forEach(inp=>{if(document.activeElement!==inp)inp.value=r[inp.dataset.f]||""});
+  card.querySelector(".book").hidden=r.lily!=="yes";
+  owed(card);
 }
-function patchId(id){const c=grid.querySelector(`.day[data-id="${id}"]`);if(c)patch(c)}
+function patchId(id){const c=grid.querySelector(`.day[data-id="${id}"]`);if(c)patch(c);totals()}
 
 const timers={};
 async function save(id){
   if(!SCRIPT_URL){sync.textContent="Not connected to the Google Sheet yet, so changes won't save.";return}
-  const r=Object.assign({need:false,needTime:"",lily:"",note:""},data[id],{date:id});
+  const r=Object.assign({need:false,needTime:"",lily:"",from:"",to:"",note:""},data[id],{date:id});
+  const h=hrs(r);r.hours=h;r.owed=h*RATE;
+  timers[id]=true;
   sync.textContent="Saving…";
   try{
     const res=await fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(r)});
     const j=await res.json();
-    if(j.ok){delete timers[id];sync.textContent="Saved"}else throw 0;
+    if(j.ok)sync.textContent="Saved";else throw 0;
   }catch(e){sync.textContent="Couldn't save. Check your connection and try again."}
+  finally{if(timers[id]===true)delete timers[id]}
 }
-function setField(id,f,v,delay){
+function setField(id,f,v){
   data[id]=Object.assign({},data[id],{[f]:v});
   patchId(id);
   clearTimeout(timers[id]);
-  if(delay)timers[id]=setTimeout(()=>save(id),delay);else save(id);
+  save(id);
 }
 
 tabs.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;week=+b.dataset.w;renderTabs();renderWeek()});
@@ -170,6 +210,7 @@ grid.addEventListener("input",e=>{
   const inp=e.target.closest("input[data-f]");if(!inp)return;
   const id=inp.closest(".day").dataset.id;
   data[id]=Object.assign({},data[id],{[inp.dataset.f]:inp.value});
+  if(inp.type==="time"){owed(inp.closest(".day"));totals()}
   clearTimeout(timers[id]);timers[id]=setTimeout(()=>save(id),900);
 });
 
