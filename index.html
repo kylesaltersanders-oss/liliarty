@@ -29,11 +29,23 @@ header p{margin:8px 0 0;max-width:62ch;font-weight:600}
 .tabs button[aria-pressed=true]{background:#1d2433;color:var(--sun)}
 #sync{font-size:14px;font-weight:700;margin-top:12px;color:#1d2433}
 </style>
+<style>
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.lang{display:flex;border:2px solid #1d2433;border-radius:999px;overflow:hidden;flex:none}
+.lang button{border:0;background:transparent;color:#1d2433;font-weight:800;min-height:40px;min-width:48px;padding:6px 12px;cursor:pointer}
+.lang button[aria-pressed=true]{background:#1d2433;color:var(--sun)}
+</style>
 <header>
   <div class="wrap">
-    <h1>Lily and Arty</h1>
-    <p>Kyle books Lily in the hours she's free around her shifts. Lily confirms or declines each booking, and the page works out what she's owed.</p>
-    <div class="tabs" id="tabs" role="group" aria-label="Choose week"></div>
+    <div class="top">
+      <h1 data-t="title">Lily and Arty</h1>
+      <div class="lang" role="group" aria-label="Language / Langue">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="fr" aria-pressed="false">FR</button>
+      </div>
+    </div>
+    <p data-t="intro">Kyle books Lily in the hours she's free around her shifts. Lily confirms or declines each booking, and the page works out what she's owed.</p>
+    <div class="tabs" id="tabs" role="group"></div>
     <div id="sync">Connecting…</div>
   </div>
 </header>
@@ -78,9 +90,9 @@ select,input[type=text]{width:100%;border:2px solid var(--line);background:var(-
 <main>
   <div class="wrap">
     <h2 class="week-title" id="wt"></h2>
-    <div class="total"><span>Owed to Lily this week</span><b id="tot">$0</b><span id="tothrs">0 hours at $45/hr</span></div>
+    <div class="total"><span data-t="owedWeek">Owed to Lily this week</span><b id="tot">$0</b><span id="tothrs"></span></div>
     <div class="grid" id="grid"></div>
-    <p class="note">Bookable times leave an hour for Lily to travel either side of her shifts, starting from 6am. On days off and after a 5pm finish, bookings run until 10pm. The weekly total counts every booking Lily hasn't declined, at $45 an hour, plus $25 for each Uber covered (to your place, home, or both).</p>
+    <p class="note" data-t="foot">Bookable times leave an hour for Lily to travel either side of her shifts, starting from 6am. On days off and after a 5pm finish, bookings run until 10pm. The weekly total counts every booking Lily hasn't declined, at $45 an hour, plus $25 for each Uber covered (to your place, home, or both).</p>
   </div>
 </main>
 
@@ -90,27 +102,79 @@ select,input[type=text]{width:100%;border:2px solid var(--line);background:var(-
 const SCRIPT_URL="https://script.google.com/macros/s/AKfycby259dOC3tqN0FMGKP7MP_eoa-5JKviqbGquUwa0gQ5E4un0auzxmwXEoUDAiHqtgE/exec";
 const RATE=45;
 const UBER=25;
-// Minutes from midnight. Windows = hours Kyle can book Lily each day (Mon first).
+// Minutes from midnight. w = Lily's work shift [start, end or null for close]. win = hours Kyle can book her (Mon first).
 const SHIFTS=[
   {w:null,win:[[360,1320]]},
-  {w:"5pm – close",win:[[360,960]]},
-  {w:"12pm – 5pm",win:[[360,660],[1080,1320]]},
-  {w:"12pm – close",win:[[360,660]]},
-  {w:"12pm – close",win:[[360,660]]},
-  {w:"12pm – close",win:[[360,660]]},
+  {w:[1020,null],win:[[360,960]]},
+  {w:[720,1020],win:[[360,660],[1080,1320]]},
+  {w:[720,null],win:[[360,660]]},
+  {w:[720,null],win:[[360,660]]},
+  {w:[720,null],win:[[360,660]]},
   {w:null,win:[[360,1320]]}
 ];
 const STEP=30;
-const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+const T={
+  en:{
+    title:"Lily and Arty",
+    intro:"Kyle books Lily in the hours she's free around her shifts. Lily confirms or declines each booking, and the page works out what she's owed.",
+    tabs:["This week","Next week","In 2 weeks","In 3 weeks"],tabsLabel:"Choose week",
+    days:["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],
+    months:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],
+    weekOf:(a,b)=>"Week of "+a+" to "+b,today:"today",
+    works:s=>"Lily works "+s,dayOff:"Lily's day off",close:"close",
+    bookable:s=>"Bookable "+s,range:(a,b)=>a+" to "+b,or:", or ",
+    kyleBooks:"Kyle books",from:"From",to:"To",start:"Start",finish:"Finish",
+    uberTo:"Uber to my place (+$25)",uberHome:"Uber home (+$25)",cancel:"Cancel booking",
+    confirm:"Confirm",cant:"Can't do it",
+    confirmed:"Confirmed by Lily",declined:"Lily can't do this one",waiting:"Waiting for Lily to confirm",
+    notePh:"Note, e.g. pick up from daycare",
+    owedWeek:"Owed to Lily this week",
+    hours:h=>fnum(h)+(h===1?" hour":" hours"),
+    ubers:n=>n+" Uber"+(n>1?"s":""),
+    perHr:"/hr",at:" at ",
+    foot:"Bookable times leave an hour for Lily to travel either side of her shifts, starting from 6am. On days off and after a 5pm finish, bookings run until 10pm. The weekly total counts every booking Lily hasn't declined, at $45 an hour, plus $25 for each Uber covered (to your place, home, or both).",
+    connecting:"Connecting…",saving:"Saving…",saved:"Saved",saveErr:"Couldn't save. Check your connection and try again.",
+    upToDate:"Up to date. Changes save automatically.",loadErr:"Couldn't load saved answers. Retrying…",notConn:"Not connected to the Google Sheet yet, so changes won't save."
+  },
+  fr:{
+    title:"Lily et Arty",
+    intro:"Kyle réserve Lily pendant ses heures libres, autour de ses horaires de travail. Lily confirme ou refuse chaque réservation, et la page calcule ce qui lui est dû.",
+    tabs:["Cette semaine","Semaine prochaine","Dans 2 semaines","Dans 3 semaines"],tabsLabel:"Choisir la semaine",
+    days:["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"],
+    months:["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."],
+    weekOf:(a,b)=>"Semaine du "+a+" au "+b,today:"aujourd'hui",
+    works:s=>"Lily travaille "+s,dayOff:"Jour de repos de Lily",close:"fermeture",
+    bookable:s=>"Réservable "+s,range:(a,b)=>"de "+a+" à "+b,or:", ou ",
+    kyleBooks:"Réservation de Kyle",from:"De",to:"À",start:"Début",finish:"Fin",
+    uberTo:"Uber jusqu'à chez moi (+25 $)",uberHome:"Uber retour (+25 $)",cancel:"Annuler la réservation",
+    confirm:"Confirmer",cant:"Je ne peux pas",
+    confirmed:"Confirmé par Lily",declined:"Lily n'est pas disponible",waiting:"En attente de la confirmation de Lily",
+    notePh:"Note, ex. récupérer à la crèche",
+    owedWeek:"Dû à Lily cette semaine",
+    hours:h=>fnum(h)+(h<2?" heure":" heures"),
+    ubers:n=>n+" Uber",
+    perHr:"/h",at:" à ",
+    foot:"Les créneaux réservables laissent une heure de trajet à Lily avant et après son travail, à partir de 6h. Les jours de repos et après une fin à 17h, les réservations vont jusqu'à 22h. Le total de la semaine compte chaque réservation que Lily n'a pas refusée, à 45 $ de l'heure, plus 25 $ par Uber pris en charge (aller, retour, ou les deux).",
+    connecting:"Connexion…",saving:"Enregistrement…",saved:"Enregistré",saveErr:"Échec de l'enregistrement. Vérifiez votre connexion et réessayez.",
+    upToDate:"À jour. Les modifications sont enregistrées automatiquement.",loadErr:"Impossible de charger les réponses. Nouvelle tentative…",notConn:"Pas encore connecté au Google Sheet, les modifications ne seront pas enregistrées."
+  }
+};
+let lang="en";
+try{lang=localStorage.getItem("lang")||((navigator.language||"").toLowerCase().startsWith("fr")?"fr":"en")}catch(e){}
+if(!T[lang])lang="en";
+const t=()=>T[lang];
+const fnum=n=>(Math.round(n*100)/100).toLocaleString(lang==="fr"?"fr-FR":"en-AU",{maximumFractionDigits:2});
+
 const pad=n=>String(n).padStart(2,"0");
 const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const toHM=m=>pad(Math.floor(m/60))+":"+pad(m%60);
-const toMin=t=>{const [h,mi]=t.split(":").map(Number);return h*60+mi};
-const nice=m=>{const h=Math.floor(m/60),mi=m%60,h12=h%12||12;return h12+(mi?":"+pad(mi):"")+(h<12?"am":"pm")};
-const winText=win=>win.map(([a,b])=>nice(a)+" to "+nice(b)).join(", or ");
-const money=n=>"$"+n.toLocaleString("en-AU",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
-const hfmt=h=>(Math.round(h*100)/100)+(h===1?" hour":" hours");
+const toMin=s=>{const [h,mi]=s.split(":").map(Number);return h*60+mi};
+const niceEn=m=>{const h=Math.floor(m/60),mi=m%60,h12=h%12||12;return h12+(mi?":"+pad(mi):"")+(h<12?"am":"pm")};
+const nice=m=>lang==="fr"?Math.floor(m/60)+"h"+(m%60?pad(m%60):""):niceEn(m);
+const winText=win=>win.map(([a,b])=>t().range(nice(a),nice(b))).join(t().or);
+const shiftText=w=>nice(w[0])+" – "+(w[1]==null?t().close:nice(w[1]));
+const money=n=>{const s=n.toLocaleString(lang==="fr"?"fr-FR":"en-AU",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});return lang==="fr"?s+" $":"$"+s};
 function hrs(r){if(!r||!r.from||!r.to)return 0;const d=toMin(r.to)-toMin(r.from);return d>0?d/60:0}
 const ubers=r=>r&&r.from&&r.to?(r.uberTo?1:0)+(r.uberHome?1:0):0;
 const owedOf=r=>hrs(r)*RATE+ubers(r)*UBER;
@@ -125,55 +189,64 @@ const sync=document.getElementById("sync");
 const grid=document.getElementById("grid");
 const tabs=document.getElementById("tabs");
 const wt=document.getElementById("wt");
-const labels=["This week","Next week","In 2 weeks","In 3 weeks"];
+let syncKey="connecting";
+function setSync(k){syncKey=k;sync.textContent=t()[k]}
 
 function weekDates(w){const out=[];for(let i=0;i<7;i++){const d=new Date(mon0);d.setDate(mon0.getDate()+w*7+i);out.push(d)}return out}
-function fmt(d){return d.getDate()+" "+MON[d.getMonth()]}
+function fmt(d){return d.getDate()+" "+t().months[d.getMonth()]}
 function dayIdx(id){const [y,m,d]=id.split("-").map(Number);return (new Date(y,m-1,d).getDay()+6)%7}
 
 function fromOpts(win,sel){
-  let o='<option value="">Start</option>';
-  for(const [a,b] of win)for(let t=a;t<b;t+=STEP)o+=`<option value="${toHM(t)}"${toHM(t)===sel?" selected":""}>${nice(t)}</option>`;
+  let o=`<option value="">${t().start}</option>`;
+  for(const [a,b] of win)for(let m=a;m<b;m+=STEP)o+=`<option value="${toHM(m)}"${toHM(m)===sel?" selected":""}>${nice(m)}</option>`;
   return o;
 }
 function toOpts(win,from,sel){
-  if(!from)return '<option value="">Finish</option>';
+  let o=`<option value="">${t().finish}</option>`;
+  if(!from)return o;
   const f=toMin(from),w=win.find(([a,b])=>f>=a&&f<b);
-  let o='<option value="">Finish</option>';
-  if(w)for(let t=f+STEP;t<=w[1];t+=STEP)o+=`<option value="${toHM(t)}"${toHM(t)===sel?" selected":""}>${nice(t)}</option>`;
+  if(w)for(let m=f+STEP;m<=w[1];m+=STEP)o+=`<option value="${toHM(m)}"${toHM(m)===sel?" selected":""}>${nice(m)}</option>`;
   return o;
 }
 
+function renderStatic(){
+  document.documentElement.lang=lang==="fr"?"fr":"en-AU";
+  document.title=t().title;
+  document.querySelectorAll("[data-t]").forEach(el=>{el.textContent=t()[el.dataset.t]});
+  document.querySelectorAll("[data-lang]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.lang===lang));
+  tabs.setAttribute("aria-label",t().tabsLabel);
+  sync.textContent=t()[syncKey];
+}
 function renderTabs(){
-  tabs.innerHTML=labels.map((l,i)=>`<button type="button" data-w="${i}" aria-pressed="${i===week}">${l}</button>`).join("");
+  tabs.innerHTML=t().tabs.map((l,i)=>`<button type="button" data-w="${i}" aria-pressed="${i===week}">${l}</button>`).join("");
 }
 function renderWeek(){
-  const ds=weekDates(week);
-  wt.textContent="Week of "+fmt(ds[0])+" to "+fmt(ds[6]);
+  const ds=weekDates(week),L=t();
+  wt.textContent=L.weekOf(fmt(ds[0]),fmt(ds[6]));
   grid.innerHTML=ds.map((d,i)=>{
     const id=iso(d),s=SHIFTS[i];
     return `<article class="day${id===todayIso?" today":""}" data-id="${id}">
-      <div class="dh"><h2>${DAYS[i]}</h2><span>${fmt(d)}${id===todayIso?" · today":""}</span></div>
-      <div class="shift"><span class="chip${s.w?"":" off"}">${s.w?"Lily works "+s.w:"Lily's day off"}</span><span class="free">Bookable ${winText(s.win)}</span></div>
-      <div><div class="lab">Kyle books</div><div class="book">
-        <label>From<select data-f="from" aria-label="Booking start on ${DAYS[i]}"></select></label>
-        <label>To<select data-f="to" aria-label="Booking finish on ${DAYS[i]}"></select></label>
-        <button type="button" class="uber" data-act="uberTo" aria-pressed="false" hidden>Uber to my place (+$25)</button>
-        <button type="button" class="uber" data-act="uberHome" aria-pressed="false" hidden>Uber home (+$25)</button>
-        <button type="button" class="clear" data-act="clear" hidden>Cancel booking</button>
+      <div class="dh"><h2>${L.days[i]}</h2><span>${fmt(d)}${id===todayIso?" · "+L.today:""}</span></div>
+      <div class="shift"><span class="chip${s.w?"":" off"}">${s.w?L.works(shiftText(s.w)):L.dayOff}</span><span class="free">${L.bookable(winText(s.win))}</span></div>
+      <div><div class="lab">${L.kyleBooks}</div><div class="book">
+        <label>${L.from}<select data-f="from" aria-label="${L.from} · ${L.days[i]}"></select></label>
+        <label>${L.to}<select data-f="to" aria-label="${L.to} · ${L.days[i]}"></select></label>
+        <button type="button" class="uber" data-act="uberTo" aria-pressed="false" hidden>${L.uberTo}</button>
+        <button type="button" class="uber" data-act="uberHome" aria-pressed="false" hidden>${L.uberHome}</button>
+        <button type="button" class="clear" data-act="clear" hidden>${L.cancel}</button>
       </div></div>
       <div class="owed" hidden><span class="oh"></span><b class="ov"></b></div>
       <div class="lilyrow" hidden><div class="lab">Lily</div><div class="ans">
-        <button type="button" data-v="yes" aria-pressed="false">Confirm</button>
-        <button type="button" data-v="no" aria-pressed="false">Can't do it</button>
+        <button type="button" data-v="yes" aria-pressed="false">${L.confirm}</button>
+        <button type="button" data-v="no" aria-pressed="false">${L.cant}</button>
       </div><div class="stat"></div></div>
-      <input type="text" data-f="note" placeholder="Note, e.g. pick up from daycare" aria-label="Note for ${DAYS[i]}">
+      <input type="text" data-f="note" placeholder="${L.notePh}" aria-label="Note · ${L.days[i]}">
     </article>`}).join("");
   grid.querySelectorAll(".day").forEach(patch);
   totals();
 }
 function patch(card){
-  const id=card.dataset.id,r=data[id]||{},win=SHIFTS[dayIdx(id)].win;
+  const id=card.dataset.id,r=data[id]||{},win=SHIFTS[dayIdx(id)].win,L=t();
   const booked=!!(r.from&&r.to);
   const fs=card.querySelector("[data-f=from]"),ts=card.querySelector("[data-f=to]");
   if(document.activeElement!==fs)fs.innerHTML=fromOpts(win,r.from||"");
@@ -185,37 +258,37 @@ function patch(card){
   card.querySelector(".owed").hidden=!booked;
   card.querySelectorAll(".uber").forEach(b=>{b.hidden=!booked;b.setAttribute("aria-pressed",!!r[b.dataset.act])});
   const nu=ubers(r);
-  card.querySelector(".oh").textContent=hfmt(h)+" × $"+RATE+(nu?" + "+nu+" Uber"+(nu>1?"s":"")+" × $"+UBER:"");
+  card.querySelector(".oh").textContent=L.hours(h)+" × "+money(RATE)+(nu?" + "+L.ubers(nu)+" × "+money(UBER):"");
   card.querySelector(".ov").textContent=money(owedOf(r));
   card.querySelector(".lilyrow").hidden=!booked;
   card.querySelectorAll(".ans button").forEach(b=>b.setAttribute("aria-pressed",r.lily===b.dataset.v));
-  card.querySelector(".stat").textContent=r.lily==="yes"?"Confirmed by Lily":r.lily==="no"?"Lily can't do this one":"Waiting for Lily to confirm";
+  card.querySelector(".stat").textContent=r.lily==="yes"?L.confirmed:r.lily==="no"?L.declined:L.waiting;
 }
 function patchId(id){const c=grid.querySelector(`.day[data-id="${id}"]`);if(c)patch(c);totals()}
 function totals(){
-  let h=0,amt=0,ub=0;
+  const L=t();let h=0,amt=0,ub=0;
   for(const d of weekDates(week)){const r=data[iso(d)];if(counts(r)){h+=hrs(r);amt+=owedOf(r);ub+=ubers(r)}}
   document.getElementById("tot").textContent=money(amt);
-  document.getElementById("tothrs").textContent=hfmt(h)+" at $"+RATE+"/hr"+(ub?" + "+ub+" Uber"+(ub>1?"s":"")+" at $"+UBER:"");
+  document.getElementById("tothrs").textContent=L.hours(h)+L.at+money(RATE)+L.perHr+(ub?" + "+L.ubers(ub)+L.at+money(UBER):"");
 }
 
 const timers={};
 async function save(id){
-  if(!SCRIPT_URL){sync.textContent="Not connected to the Google Sheet yet, so changes won't save.";return}
+  if(!SCRIPT_URL){setSync("notConn");return}
   const r=Object.assign({lily:"",from:"",to:"",note:"",uberTo:false,uberHome:false},data[id],{date:id});
   const h=hrs(r);
   r.need=!!(r.from&&r.to);
-  r.needTime=r.need?nice(toMin(r.from))+" to "+nice(toMin(r.to)):"";
+  r.needTime=r.need?niceEn(toMin(r.from))+" to "+niceEn(toMin(r.to)):"";
   if(!r.need){r.uberTo=false;r.uberHome=false}
   delete r.uber;
   r.hours=h;r.owed=owedOf(r);
   timers[id]=true;
-  sync.textContent="Saving…";
+  setSync("saving");
   try{
     const res=await fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(r)});
     const j=await res.json();
-    if(j.ok)sync.textContent="Saved";else throw 0;
-  }catch(e){sync.textContent="Couldn't save. Check your connection and try again."}
+    if(j.ok)setSync("saved");else throw 0;
+  }catch(e){setSync("saveErr")}
   finally{if(timers[id]===true)delete timers[id]}
 }
 function setData(id,patchObj){
@@ -223,6 +296,12 @@ function setData(id,patchObj){
   clearTimeout(timers[id]);
 }
 
+document.querySelector(".lang").addEventListener("click",e=>{
+  const b=e.target.closest("[data-lang]");if(!b||b.dataset.lang===lang)return;
+  lang=b.dataset.lang;
+  try{localStorage.setItem("lang",lang)}catch(err){}
+  renderStatic();renderTabs();renderWeek();
+});
 tabs.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;week=+b.dataset.w;renderTabs();renderWeek()});
 grid.addEventListener("click",e=>{
   const card=e.target.closest(".day");if(!card)return;const id=card.dataset.id;
@@ -241,11 +320,10 @@ grid.addEventListener("change",e=>{
     if(sel.value&&to){const f=toMin(sel.value),w=win.find(([a,b])=>f>=a&&f<b);if(!w||toMin(to)<=f||toMin(to)>w[1])to=""}
     if(!sel.value)to="";
     setData(id,{from:sel.value,to,lily:""});
-    sel.blur();
   }else{
     setData(id,{to:sel.value,lily:""});
-    sel.blur();
   }
+  sel.blur();
   patchId(id);save(id);
 });
 grid.addEventListener("input",e=>{
@@ -255,11 +333,11 @@ grid.addEventListener("input",e=>{
   timers[id]=setTimeout(()=>save(id),900);
 });
 
-renderTabs();renderWeek();
+renderStatic();renderTabs();renderWeek();
 
 let first=true;
 async function load(){
-  if(!SCRIPT_URL){sync.textContent="Not connected to the Google Sheet yet, so changes won't save.";return}
+  if(!SCRIPT_URL){setSync("notConn");return}
   try{
     const res=await fetch(SCRIPT_URL+"?t="+Date.now());
     const all=await res.json();
@@ -267,8 +345,8 @@ async function load(){
       if(timers[id])continue;
       data[id]=all[id];patchId(id);
     }
-    if(first||sync.textContent.startsWith("Couldn't load")){sync.textContent="Up to date. Changes save automatically.";first=false}
-  }catch(e){sync.textContent="Couldn't load saved answers. Retrying…"}
+    if(first||syncKey==="loadErr"){setSync("upToDate");first=false}
+  }catch(e){setSync("loadErr")}
 }
 load();
 setInterval(()=>{if(!document.hidden)load()},20000);
